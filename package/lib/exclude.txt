@@ -1,0 +1,2 @@
+# Exclude packages shipped with Splunk by default
+# One dependency name per line (no wildcards)

@@ -1,0 +1,14 @@
+# Template — rendered by tests/e2e/scripts/render_fixtures.py before
+# `docker compose up`. Result lands in this same dir as `.conf` (gitignored).
+# Splunkd encrypts $$gateway_api_key and $$password into passwords.conf on first
+# read (driven by _secret directives in globalConfig.json).
+
+[primary]
+disabled = 0
+is_primary = 1
+gateway_url = https://armortext-gateway:3443
+base_url = $AT_BASE_URL
+username = $AT_GW_USER
+password = $AT_GW_PASSWORD
+gateway_api_key = $GATEWAY_API_KEY
+gateway_ca_cert = $AT_GATEWAY_CA_CERT_PEM

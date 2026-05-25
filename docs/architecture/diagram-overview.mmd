@@ -1,0 +1,50 @@
+%%{init: {
+  "theme": "base",
+  "themeCSS": ".edgeLabel, .edgeLabel rect, .edgeLabel .label foreignObject, .edgeLabel .labelBkg { background-color: transparent !important; background: transparent !important; fill: none !important; }",
+  "themeVariables": {
+    "fontFamily": "Inter, Helvetica, Arial, sans-serif",
+    "fontSize": "24px",
+    "primaryColor": "#ffffff",
+    "primaryTextColor": "#e2e8f0",
+    "textColor": "#e2e8f0",
+    "lineColor": "#b0bec5",
+    "clusterBkg": "#1e293b",
+    "clusterBorder": "#64748b",
+    "titleColor": "#e2e8f0",
+    "edgeLabelBackground": "rgba(0,0,0,0)"
+  },
+  "flowchart": {
+    "defaultRenderer": "elk",
+    "curve": "basis",
+    "nodeSpacing": 75,
+    "rankSpacing": 110,
+    "padding": 30,
+    "useMaxWidth": false
+  }
+}}%%
+flowchart LR
+    classDef foss   fill:#e8f5e9,stroke:#2e7d32,stroke-width:3px,color:#1b5e20
+    classDef vendor fill:#eceff1,stroke:#546e7a,stroke-width:3px,color:#263238
+    classDef store  fill:#fff3e0,stroke:#ef6c00,stroke-width:3px,color:#e65100
+
+    subgraph SH["Splunk Search Head"]
+        ALERT["Alert /<br/>Saved Search"]:::foss
+        SEND["Send to ArmorText<br/>(alert action)<br/>ACL + Audit"]:::foss
+        KV[("KV ACL")]:::store
+    end
+
+    subgraph GW["Gateway Container"]
+        API["gateway-api.js<br/>:3443"]:::foss
+        CLI["ArmorText CLI"]:::vendor
+    end
+
+    CLOUD["ArmorText<br/>Cloud"]:::vendor
+
+    ALERT --> SEND
+    SEND <-->|"Lookup"| KV
+    SEND ==>|"HTTPS<br/>+<br/>API key"| GW
+    API --> CLI
+    CLI ==>|"E2E"| CLOUD
+
+    linkStyle 2 stroke:#2e7d32,stroke-width:4px
+    linkStyle 4 stroke:#2e7d32,stroke-width:4px

@@ -1,0 +1,48 @@
+
+# Application-level permissions.
+#
+# `sc_admin` is included alongside `admin` for every write ACL so Splunk Cloud
+# customer admins (whose `admin` role is locked out by the Splunk-managed
+# stack) can edit the objects. On-prem stacks treat `sc_admin` as an
+# unrecognized role and silently ignore it. Surfaced by AppInspect
+# `check_kos_are_accessible`.
+[]
+owner = admin
+access = read : [ * ], write : [ admin, sc_admin, role_armortext_admin ]
+export = system
+
+[alert_actions]
+access = read : [ * ], write : [ admin, sc_admin, role_armortext_admin ]
+export = system
+
+# Macros: read must stay world-readable so splunkd can expand them for any search
+# owner (saved searches, | rest, SHC). Only admins should edit definitions.
+[macros/armortext_acl_sync_account]
+access = read : [ * ], write : [ admin, sc_admin, role_armortext_admin ]
+export = system
+
+[macros/armortext_gateway_disco_conversations]
+access = read : [ * ], write : [ admin, sc_admin, role_armortext_admin ]
+export = system
+
+# Alert-action picker label builder. Must resolve from arbitrary app contexts
+# (the alert UI dispatches the picker search in whichever app the user is
+# currently viewing), hence export=system and read=*.
+[macros/armortext_picker_label]
+access = read : [ * ], write : [ admin, sc_admin, role_armortext_admin ]
+export = system
+
+# KV collection for armortext_conversation_acl (outputlookup, storage/collections REST).
+[collections/armortext_conversation_acl]
+access = read : [ * ], write : [ admin, sc_admin, role_armortext_admin ]
+export = system
+
+# Saved report: read * so scheduler/Report listing/Job Inspector work regardless of
+# which role owns the enabled schedule; restrict edits to admins.
+[savedsearches/ArmorText ACL - merge conversation names from gateway]
+access = read : [ * ], write : [ admin, sc_admin, role_armortext_admin ]
+export = system
+
+[transforms/armortext_conversation_acl]
+access = read : [ * ], write : [ admin, sc_admin, role_armortext_admin ]
+export = system

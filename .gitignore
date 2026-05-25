@@ -1,0 +1,75 @@
+# Environment and secrets
+.env
+*.pem
+*.key
+*.crt
+*.csr
+secrets/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# UCC build output
+output/
+*.spl
+*.tar.gz
+
+# Custom UCC JS extensions are source, not build artifacts
+!package/appserver/static/js/build/
+!package/appserver/static/js/build/custom/
+!package/appserver/static/js/build/custom/**
+
+# Splunk local overrides
+package/local/
+local/
+
+# Vendored libs (built by ucc-gen)
+package/bin/lib/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.cursor/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Test / coverage
+.pytest_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# Docker data
+docker/splunk/data/
+docker/so1/
+
+# Large binaries
+*.AppImage
+gateway.js
+
+# Transcripts / chat logs
+transcripts/
+
+# Git worktrees (subagent-driven development)
+.worktrees/
+
+# E2E test suite
+.env.test
+!tests/e2e/fixtures/local/
+tests/e2e/fixtures/local/*.conf
+!tests/e2e/fixtures/local/.gitkeep
+tests/e2e/fixtures/system_local/passwd.local

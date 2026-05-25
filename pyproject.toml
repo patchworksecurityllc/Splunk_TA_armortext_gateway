@@ -1,0 +1,43 @@
+[project]
+name = "Splunk_TA_armortext_gateway"
+version = "0.5.0"
+description = "Splunk add-on for sending alerts to ArmorText conversations"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "ruff",
+    "pytest",
+    "pytest-cov",
+    "responses",
+    "pre-commit",
+    "pip-audit",
+    "splunk-add-on-ucc-framework>=6.0,<7",
+    "requests",
+    "python-dotenv",
+]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: tests requiring live ArmorText credentials (deselect with '-m not integration')",
+    "e2e: end-to-end tests requiring a running splunk+gateway stack (deselect with '-m not e2e')",
+    "slow: e2e tests that wait on real cron/scheduler timing (deselect with '-m \"e2e and not slow\"')",
+]
+addopts = "-m 'not integration and not e2e'"
+# Per-test timeouts apply to test function bodies only, not fixture setup.
+# pytest-timeout doesn't expose a CLI flag for this -- it's an ini-only option.
+# The session-scoped admin_session fixture in tests/e2e/conftest.py seeds 15+
+# REST calls against a possibly-just-restarted splunkd; one-time cost, can
+# take 10-20s. Per-call HTTP timeout is bounded separately via SEED_TIMEOUT=15.
+timeout_func_only = true

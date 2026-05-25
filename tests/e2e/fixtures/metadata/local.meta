@@ -1,0 +1,12 @@
+# Vestigial since the docker-cp cutover (the metadata dir is no longer
+# bind-mounted into the splunk container). All ACLs that used to live here
+# are now seeded via REST in tests/e2e/conftest.py -- look for
+# _seed_account / _globalize_kv_collection / _grant_caps_to_existing_role.
+#
+# Kept in-tree as a placeholder in case a future test needs ship-time
+# default metadata. If you find yourself uncommenting anything below, ask:
+# can the same effect be achieved with a REST POST in conftest.py? That
+# route avoids reintroducing the bind-mount / chown / inode-swap pain.
+#
+# [admin_external/armortext_send_test]
+# access = read : [ admin, role_e2e_allowed, role_e2e_denied ], write : [ admin ]

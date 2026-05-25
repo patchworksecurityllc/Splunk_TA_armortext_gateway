@@ -1,0 +1,95 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install splunk-add-on-ucc-framework responses pytest pytest-cov
+
+      - name: Run tests
+        run: pytest tests/ -m "not integration" -v --cov=package/bin --cov-fail-under=80
+
+      - name: Build add-on
+        run: |
+          # Use the manifest version (tag was already used to bump app.manifest).
+          # Falls back to the short SHA only if the manifest version was somehow
+          # not bumped before tagging — should not happen, but avoids silently
+          # mismatching dist/<addon>-<ver>.tar.gz vs the release tag name.
+          TA_VERSION="$(python3 -c 'import json; print(json.load(open("package/app.manifest"))["info"]["id"]["version"])')"
+          # Same pyc sweep the Makefile build target does (tests run before this
+          # step and write __pycache__ into package/bin). AppInspect's
+          # check_for_compiled_python is a hard FAILURE for Splunkbase Cloud.
+          find package -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
+          find package -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete 2>/dev/null || true
+          ucc-gen build --source package --config globalConfig.json -o output --overwrite --ta-version "$TA_VERSION"
+          find output/Splunk_TA_armortext_gateway -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
+
+      - name: Package add-on
+        run: ucc-gen package --path output/Splunk_TA_armortext_gateway -o dist
+
+      - name: List package
+        run: ls -la dist/
+
+      - name: Run Splunk AppInspect (cloud + self-service)
+        run: |
+          # Splunkbase Cloud certification: any FAILURE or ERROR blocks the
+          # release. FUTURE_FAILURE is OK for now (Splunk 10.2 deprecations we
+          # may not yet have addressed); we capture it in the report so we can
+          # see the trajectory but don't fail the build on it. `manual_check`
+          # results require human review before submitting to Splunkbase but
+          # don't block the GitHub Release artifact.
+          pip install splunk-appinspect
+          splunk-appinspect inspect dist/*.tar.gz \
+            --mode precert \
+            --included-tags cloud \
+            --included-tags self-service \
+            --output-file /tmp/appinspect.json --data-format json
+          python3 - <<'PY'
+          import json, sys
+          r = json.load(open("/tmp/appinspect.json"))
+          bad = []
+          for rep in r.get("reports", []):
+              for grp in rep.get("groups", []):
+                  for chk in grp.get("checks", []):
+                      if chk["result"] in ("failure", "error"):
+                          bad.append((chk["result"], chk["name"], [m.get("message", "")[:200] for m in chk.get("messages", [])[:3]]))
+          if bad:
+              print("AppInspect FAILED:")
+              for result, name, msgs in bad:
+                  print(f"  [{result.upper()}] {name}")
+                  for m in msgs:
+                      print(f"      {m}")
+              sys.exit(1)
+          print("AppInspect: no FAILURE/ERROR results")
+          PY
+
+      - name: Upload AppInspect report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appinspect-${{ github.ref_name }}
+          path: /tmp/appinspect.json
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.tar.gz
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

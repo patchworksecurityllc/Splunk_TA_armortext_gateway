@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/dwl/Splunk_TA_armortext_gateway/security/advisories/new
+    about: "DO NOT open a public issue for security bugs. Use GitHub's private vulnerability reporting (Security tab → Report a vulnerability)."
+  - name: Splunk add-on / UCC questions (not a bug)
+    url: https://community.splunk.com/
+    about: General Splunk + UCC questions go to Splunk Community, not this issue tracker.

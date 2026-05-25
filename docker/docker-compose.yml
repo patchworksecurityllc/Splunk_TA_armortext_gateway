@@ -1,0 +1,53 @@
+# WARNING: The default SPLUNK_PASSWORD below is for LOCAL DEVELOPMENT ONLY.
+# For production or shared environments, always set SPLUNK_PASSWORD in your
+# .env file or environment to a strong, unique value.
+#
+# Splunk service: run `make build` from the repository root first so
+# output/Splunk_TA_armortext_gateway exists (full UCC output including lib/ and
+# generated conf). The mount below is read-only.
+
+services:
+
+  splunk:
+    image: ${SPLUNK_IMAGE:-splunk/splunk:9.4}
+    container_name: armortext-splunk
+    environment:
+      - SPLUNK_START_ARGS=--accept-license
+      - SPLUNK_LICENSE_URI=Free
+      - SPLUNK_PASSWORD=${SPLUNK_PASSWORD:-changeme123}
+    ports:
+      - "8000:8000"
+      - "8089:8089"
+    volumes:
+      - splunk-etc:/opt/splunk/etc
+      - splunk-var:/opt/splunk/var
+      - ../output/Splunk_TA_armortext_gateway:/opt/splunk/etc/apps/Splunk_TA_armortext_gateway:ro
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000"]
+      interval: 30s
+      timeout: 10s
+      start_period: 120s
+      retries: 5
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ./gateway
+      args:
+        ARMORTEXT_VERSION: ${ARMORTEXT_VERSION:-0.35.15}
+    container_name: armortext-gateway
+    environment:
+      - GATEWAY_API_KEY=${GATEWAY_API_KEY:-}
+      - GATEWAY_PORT=${GATEWAY_PORT:-3443}
+      - GATEWAY_TLS_CERT=${GATEWAY_TLS_CERT:-}
+      - GATEWAY_TLS_KEY=${GATEWAY_TLS_KEY:-}
+    volumes:
+      - gateway-data:/home/armortext/.armortext
+    restart: unless-stopped
+    profiles:
+      - gateway
+
+volumes:
+  splunk-etc:
+  splunk-var:
+  gateway-data:

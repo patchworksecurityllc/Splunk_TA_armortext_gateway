@@ -1,0 +1,547 @@
+{
+    "pages": {
+        "configuration": {
+            "tabs": [
+                {
+                    "name": "account",
+                    "restHandlerModule": "account_rh",
+                    "restHandlerClass": "AccountRestHandler",
+                    "table": {
+                        "actions": [
+                            "edit",
+                            "delete",
+                            "clone"
+                        ],
+                        "header": [
+                            {
+                                "label": "Name",
+                                "field": "name"
+                            },
+                            {
+                                "label": "Base URL",
+                                "field": "base_url"
+                            },
+                            {
+                                "label": "Gateway URL",
+                                "field": "gateway_url"
+                            },
+                            {
+                                "label": "Primary",
+                                "field": "is_primary",
+                                "customCell": {
+                                    "src": "accounts_sync_cell",
+                                    "type": "external"
+                                }
+                            }
+                        ]
+                    },
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Name",
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Account Name must begin with a letter and consist exclusively of alphanumeric characters and underscores.",
+                                    "pattern": "^[a-zA-Z]\\w*$"
+                                },
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length of account name should be between 1 and 100",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                }
+                            ],
+                            "field": "name",
+                            "help": "A unique name for this ArmorText connection.",
+                            "required": true
+                        },
+                        {
+                            "type": "text",
+                            "label": "Base URL",
+                            "field": "base_url",
+                            "help": "ArmorText cloud base URL (passed to gateway as --connection.baseUrl).",
+                            "defaultValue": "https://app.armortext.co",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "URL must start with https:// or http://",
+                                    "pattern": "^https?://.+"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Username",
+                            "field": "username",
+                            "help": "ArmorText account username (e.g. user@organization).",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length of username should be between 1 and 200",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Password",
+                            "field": "password",
+                            "help": "ArmorText gateway account password.",
+                            "required": true,
+                            "encrypted": true,
+                            "validators": [
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length of password should be between 1 and 8192",
+                                    "minLength": 1,
+                                    "maxLength": 8192
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Gateway URL",
+                            "field": "gateway_url",
+                            "help": "HTTPS URL of the ArmorText gateway API. The host portion MUST match a SAN on the gateway's TLS cert. For a co-located Docker gateway on the same host as Splunk use https://localhost:3443 (the bundled cert ships with SAN = armortext-gateway, localhost, 127.0.0.1). For a remote gateway, regenerate the cert with the actual FQDN in the SAN.",
+                            "defaultValue": "https://localhost:3443",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Gateway URL must start with https://",
+                                    "pattern": "^https://.+"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Gateway API Key",
+                            "field": "gateway_api_key",
+                            "help": "API key for authenticating to the gateway API. Generated on first gateway start -- see docker logs or the gateway's api.key file.",
+                            "required": true,
+                            "encrypted": true,
+                            "validators": [
+                                {
+                                    "type": "string",
+                                    "errorMsg": "API key must be between 1 and 500 characters",
+                                    "minLength": 1,
+                                    "maxLength": 500
+                                }
+                            ]
+                        },
+                        {
+                            "type": "textarea",
+                            "label": "Gateway CA Certificate",
+                            "field": "gateway_ca_cert",
+                            "help": "PEM-encoded CA certificate for trusting the gateway's self-signed TLS cert. Leave empty if the gateway uses a cert from a trusted CA.",
+                            "required": false
+                        },
+                        {
+                            "type": "checkbox",
+                            "label": "Primary account",
+                            "field": "is_primary",
+                            "help": "Used by 'Sync now' (this tab) and the Send Test tab. Marking another account Primary will unset this one.",
+                            "defaultValue": false
+                        }
+                    ],
+                    "title": "ArmorText Accounts"
+                },
+                {
+                    "name": "conversation_acl",
+                    "title": "Conversations",
+                    "restHandlerModule": "conversation_acl_rh",
+                    "restHandlerClass": "ConversationAclRestHandler",
+                    "table": {
+                        "actions": [
+                            "edit",
+                            "delete"
+                        ],
+                        "header": [
+                            {
+                                "label": "Conversation ID",
+                                "field": "name"
+                            },
+                            {
+                                "label": "Name",
+                                "field": "conversation_name"
+                            },
+                            {
+                                "label": "Classification",
+                                "field": "classification"
+                            },
+                            {
+                                "label": "Allowed roles",
+                                "field": "allowed_roles"
+                            },
+                            {
+                                "label": "Last updated",
+                                "field": "updated_at"
+                            },
+                            {
+                                "label": "Last seen on gateway",
+                                "field": "gateway_last_seen",
+                                "customCell": {
+                                    "src": "stale_badge_cell",
+                                    "type": "external"
+                                }
+                            }
+                        ]
+                    },
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Conversation ID",
+                            "field": "name",
+                            "required": true,
+                            "help": "ArmorText conversation _id from the gateway. Use 'Sync now' on the Accounts tab to populate.",
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "pattern": "^[A-Za-z0-9._\\-]{1,128}$",
+                                    "errorMsg": "Conversation ID may contain letters, digits, '.', '_', and '-' only."
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Display name",
+                            "field": "conversation_name",
+                            "help": "Human-friendly label. Auto-populated from gateway 'subject' on sync; overridable."
+                        },
+                        {
+                            "type": "singleSelect",
+                            "label": "Classification",
+                            "field": "classification",
+                            "defaultValue": "internal",
+                            "required": true,
+                            "options": {
+                                "disableSearch": true,
+                                "autoCompleteFields": [
+                                    {
+                                        "value": "test",
+                                        "label": "Test (sandbox)"
+                                    },
+                                    {
+                                        "value": "internal",
+                                        "label": "Internal (staff)"
+                                    },
+                                    {
+                                        "value": "external",
+                                        "label": "External (partner / client)"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "type": "multipleSelect",
+                            "label": "Allowed Splunk roles",
+                            "field": "allowed_roles",
+                            "help": "Roles whose members may send. Empty = denied (admin bypass still applies).",
+                            "options": {
+                                "delimiter": ",",
+                                "endpointUrl": "services/authorization/roles",
+                                "labelField": "name",
+                                "valueField": "name",
+                                "denyList": "^(can_delete|splunk-system-role)$",
+                                "createSearchChoice": false
+                            }
+                        },
+                        {
+                            "type": "textarea",
+                            "label": "Notes",
+                            "field": "notes",
+                            "options": {
+                                "rowsMin": 2,
+                                "rowsMax": 6
+                            },
+                            "help": "Optional. Why this conversation is restricted, who owns it, etc."
+                        }
+                    ]
+                },
+                {
+                    "name": "send_test",
+                    "title": "Send Test",
+                    "customTab": {
+                        "src": "send_test_tab",
+                        "type": "external"
+                    }
+                },
+                {
+                    "name": "additional_parameters",
+                    "title": "Settings",
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Default Conversation ID",
+                            "field": "default_conversation_id",
+                            "help": "Default ArmorText conversation ID to send messages to. Can be overridden per alert action.",
+                            "required": false,
+                            "validators": [
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Conversation ID should be between 1 and 100 characters",
+                                    "minLength": 0,
+                                    "maxLength": 100
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Connection Timeout (seconds)",
+                            "field": "timeout",
+                            "help": "Gateway API request timeout in seconds.",
+                            "defaultValue": "60",
+                            "required": false,
+                            "validators": [
+                                {
+                                    "type": "number",
+                                    "range": [
+                                        5,
+                                        120
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "type": "checkbox",
+                            "label": "Dry Run Mode",
+                            "field": "dry_run",
+                            "help": "When enabled, messages are logged but not actually sent to ArmorText. Useful for testing.",
+                            "defaultValue": false
+                        }
+                    ]
+                },
+                {
+                    "type": "loggingTab"
+                }
+            ],
+            "title": "Configuration",
+            "description": "Configure ArmorText connections and settings."
+        }
+    },
+    "alerts": [
+        {
+            "name": "armortext_send",
+            "label": "Send to ArmorText",
+            "description": "Send a message (and optional file attachments) to an ArmorText conversation.",
+            "iconFileName": "alerticon.png",
+            "customScript": "armortext_send_helper",
+            "adaptiveResponse": {
+                "task": [
+                    "Create"
+                ],
+                "supportsAdhoc": true,
+                "supportsCloud": false,
+                "subject": [
+                    "endpoint"
+                ],
+                "category": [
+                    "Information Conveyance"
+                ],
+                "technology": [
+                    {
+                        "version": [
+                            "0.1.0"
+                        ],
+                        "product": "ArmorText Gateway",
+                        "vendor": "ArmorText Gateway for Splunk Contributors"
+                    }
+                ],
+                "sourcetype": "armortext:alert"
+            },
+            "entity": [
+                {
+                    "type": "singleSelectSplunkSearch",
+                    "label": "ArmorText Account",
+                    "field": "account",
+                    "search": "| rest /servicesNS/nobody/Splunk_TA_armortext_gateway/Splunk_TA_armortext_gateway_account splunk_server=local | dedup title",
+                    "valueField": "title",
+                    "labelField": "title",
+                    "help": "Select the ArmorText account to use for sending.",
+                    "required": true
+                },
+                {
+                    "type": "singleSelectSplunkSearch",
+                    "label": "Conversation",
+                    "field": "conversation_id",
+                    "search": "| inputlookup armortext_conversation_acl | `armortext_picker_label` | table _key, label | sort label",
+                    "valueField": "_key",
+                    "labelField": "label",
+                    "help": "Select a registered ArmorText conversation. Only conversations your Splunk role is authorized for will succeed. Leave empty to use the default from Settings.",
+                    "required": false
+                },
+                {
+                    "type": "textarea",
+                    "label": "Message",
+                    "field": "message",
+                    "help": "Message text to send. Supports Splunk alert tokens: $name$ (search name), $results.count$ (result count), $results.url$ (results link).",
+                    "defaultValue": "Splunk Alert: $name$ triggered with $results.count$ result(s). Results: $results.url$",
+                    "required": true
+                },
+                {
+                    "type": "checkbox",
+                    "label": "Attach search results as CSV",
+                    "field": "attach_csv",
+                    "help": "Attach the triggering search results as a CSV file.",
+                    "defaultValue": 0,
+                    "required": false
+                },
+                {
+                    "type": "text",
+                    "label": "Attach PDF of Dashboard",
+                    "field": "pdf_dashboard",
+                    "help": "Dashboard or view name to render as PDF and attach (e.g. 'my_dashboard'). Requires the Splunk PDF Export app. Leave empty to skip.",
+                    "required": false
+                }
+            ]
+        }
+    ],
+    "options": {
+        "restHandlers": [
+            {
+                "name": "GatewayOps",
+                "endpoint": "armortext_gateway_ops",
+                "handlerType": "EAI",
+                "resourcePresent": false,
+                "registerHandler": {
+                    "file": "gateway_ops_rh.py",
+                    "actions": [
+                        "list"
+                    ]
+                },
+                "capabilities": {
+                    "get": "armortext_gateway_read"
+                },
+                "parentResource": "Splunk_TA_armortext_gateway",
+                "requestParameters": {
+                    "list": {
+                        "action": {
+                            "required": true,
+                            "schema": {
+                                "type": "string"
+                            }
+                        },
+                        "account": {
+                            "required": true,
+                            "schema": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "responseParameters": {
+                    "list": {
+                        "payload": {
+                            "required": true,
+                            "schema": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "name": "SendTest",
+                "endpoint": "armortext_send_test",
+                "handlerType": "EAI",
+                "resourcePresent": false,
+                "registerHandler": {
+                    "file": "send_test_rh.py",
+                    "actions": [
+                        "create"
+                    ]
+                },
+                "capabilities": {
+                    "post": "armortext_gateway_admin"
+                },
+                "parentResource": "Splunk_TA_armortext_gateway",
+                "requestParameters": {
+                    "create": {
+                        "account": {
+                            "required": false,
+                            "schema": {
+                                "type": "string"
+                            }
+                        },
+                        "conversation_id": {
+                            "required": true,
+                            "schema": {
+                                "type": "string"
+                            }
+                        },
+                        "message": {
+                            "required": true,
+                            "schema": {
+                                "type": "string"
+                            }
+                        },
+                        "dry_run": {
+                            "required": false,
+                            "schema": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "responseParameters": {
+                    "create": {
+                        "payload": {
+                            "required": true,
+                            "schema": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "name": "ConversationSync",
+                "endpoint": "armortext_conversation_sync",
+                "handlerType": "EAI",
+                "resourcePresent": false,
+                "registerHandler": {
+                    "file": "conversation_sync_rh.py",
+                    "actions": [
+                        "create"
+                    ]
+                },
+                "capabilities": {
+                    "post": "armortext_gateway_admin"
+                },
+                "parentResource": "Splunk_TA_armortext_gateway",
+                "requestParameters": {
+                    "create": {}
+                },
+                "responseParameters": {
+                    "create": {
+                        "payload": {
+                            "required": true,
+                            "schema": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        ]
+    },
+    "meta": {
+        "name": "Splunk_TA_armortext_gateway",
+        "restRoot": "Splunk_TA_armortext_gateway",
+        "version": "0.5.0",
+        "displayName": "ArmorText Gateway for Splunk",
+        "schemaVersion": "0.0.10",
+        "supportedThemes": [
+            "light",
+            "dark"
+        ],
+        "supportedPythonVersion": [
+            "3.9",
+            "3.13"
+        ]
+    }
+}

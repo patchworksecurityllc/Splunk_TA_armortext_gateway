@@ -1,0 +1,16 @@
+{
+  "name": "armortext-gateway-api",
+  "version": "0.2.0",
+  "private": true,
+  "description": "HTTPS API wrapper for the ArmorText gateway CLI",
+  "main": "gateway-api.js",
+  "scripts": {
+    "start": "node gateway-api.js",
+    "lint": "eslint gateway-api.js",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "eslint-plugin-security": "^3.0.0"
+  }
+}

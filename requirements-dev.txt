@@ -1,0 +1,8 @@
+requests
+splunk-add-on-ucc-framework
+ruff
+pytest
+pytest-cov
+responses
+pre-commit
+pip-audit

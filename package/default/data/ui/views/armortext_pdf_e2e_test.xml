@@ -1,0 +1,25 @@
+<dashboard version="1.1">
+  <label>ArmorText PDF E2E Test (hidden)</label>
+  <description>
+    Minimal dashboard rendered by tests/e2e/test_e2e_pdf_attachment.py. Exists
+    solely as a target for the ``pdf_dashboard`` alert-action param so the
+    PDF render -&gt; attach -&gt; gateway -&gt; AT path can be exercised end-to-end.
+    Intentionally NOT referenced from ``nav/default.xml`` so it doesn't
+    appear in the app's menu in production deployments. Safe to keep
+    shipping in ``default/`` -- it's a no-op for any user that doesn't
+    deliberately point an alert at it.
+  </description>
+  <row>
+    <panel>
+      <title>e2e marker</title>
+      <table>
+        <title>One row, identifiable by marker</title>
+        <search>
+          <query>| makeresults | eval marker="pdf_e2e_test", note="this is the test dashboard for PDF attachment e2e"</query>
+          <earliest>-1m</earliest>
+          <latest>now</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+</dashboard>

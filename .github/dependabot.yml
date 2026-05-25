@@ -1,0 +1,36 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    reviewers:
+      - patchworksecurityllc
+    labels:
+      - dependencies
+      - python
+
+  - package-ecosystem: pip
+    directory: "/package/lib"
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+      - python
+      - splunk
+
+  - package-ecosystem: docker
+    directory: "/docker/gateway"
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+      - docker
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+      - ci

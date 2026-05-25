@@ -1,0 +1,117 @@
+# E2E test stack: Splunk 9.4.10 + ArmorText gateway, pre-seeded for testing.
+# Bring up with `make test-e2e-up`; tear down with `make test-e2e-down`.
+# Volumes survive `down` so subsequent `up` is fast. Use `make test-e2e-reset`
+# to nuke volumes and force a cold ~8min start.
+#
+# `name:` isolates project so volumes don't collide with `make dev` /
+# `make gateway-up` stacks.
+
+name: armortext-e2e
+
+services:
+
+  splunk:
+    image: ${SPLUNK_IMAGE:-splunk/splunk:9.4.10}
+    container_name: armortext-e2e-splunk
+    environment:
+      - SPLUNK_START_ARGS=--accept-license
+      - SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com
+      # Intentionally NOT setting SPLUNK_LICENSE_URI. The image defaults to
+      # the 60-day enterprise trial license bundled with splunk, which is
+      # the only tier that supports REST auth. Setting `Free` disables
+      # remote login (REST returns 401 with "Remote login disabled" message).
+      - SPLUNK_PASSWORD=${SPLUNK_PASSWORD:?set in .env.test}
+    ports:
+      - "${E2E_SPLUNKWEB_PORT:-8000}:8000"
+      - "${E2E_SPLUNKD_PORT:-8089}:8089"
+    volumes:
+      - e2e-splunk-etc:/opt/splunk/etc
+      - e2e-splunk-var:/opt/splunk/var
+      # NOTHING from the host bind-mounted into /opt/splunk/etc/apps/.
+      # The built app is `docker cp`d in after splunkd is healthy (Makefile
+      # target `_e2e-install-app`). Avoids the whole class of bind-mount
+      # pain we hit earlier:
+      #   - splunkd's first-boot ansible chowning host output/ to UID 41812,
+      #     breaking subsequent `make build` / `make package`.
+      #   - ucc-gen build replacing output dir's inode, invalidating the
+      #     kernel-level bind-mount until container restart.
+      #   - WSL bind-mount atomic-rewrite failure on passwords.conf
+      #     (ConfPathMapper "Cannot load ini file to modify"), which broke
+      #     account-edit + audit-write paths.
+      # All test users, roles, ACLs, and the primary account stanza are
+      # seeded via REST in tests/e2e/conftest.py after splunkd is healthy.
+    healthcheck:
+      # Two-stage probe:
+      #   1. unauth GET / proves splunkd REST is listening (200 from splunkweb-on-mgmt)
+      #   2. authenticated GET on /services/server/info proves auth subsystem is up
+      #      AND the admin user matches SPLUNK_PASSWORD (catches license-tier auth bugs)
+      # Bare `/services/server/info` returns 401 unauthenticated, so -f would fail
+      # even when splunkd is fully ready.
+      test:
+        - CMD-SHELL
+        - 'curl -skf https://localhost:8089/ -o /dev/null && curl -skf -u "admin:$$SPLUNK_PASSWORD" https://localhost:8089/services/server/info -o /dev/null'
+      interval: 15s
+      timeout: 10s
+      start_period: 480s
+      retries: 8
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ./gateway
+      args:
+        ARMORTEXT_VERSION: ${ARMORTEXT_VERSION:-0.35.15}
+    image: ${GATEWAY_IMAGE:-armortext-gateway:e2e}
+    # The production app config hardcodes `gateway_url = https://armortext-gateway:3443`.
+    # Compose's default service-name DNS would only expose `gateway`, so we add
+    # the production hostname as a network alias to keep the rendered account
+    # stanza identical to prod (test/prod fidelity).
+    networks:
+      default:
+        aliases:
+          - armortext-gateway
+    container_name: armortext-e2e-gateway
+    environment:
+      - GATEWAY_API_KEY=${GATEWAY_API_KEY:?set in .env.test}
+      - GATEWAY_PORT=3443
+      - AT_USERNAME=${AT_GW_USER:?set in .env.test}
+      - AT_PASSWORD=${AT_GW_PASSWORD:?set in .env.test}
+      # BYO TLS support: paste a cert+key signed by your internal CA when
+      # the auto-generated self-signed cert (SAN: armortext-gateway, localhost,
+      # 127.0.0.1) doesn't fit your deployment topology. Empty -> entrypoint.sh
+      # falls back to self-signed at first boot. See .env.test.example for
+      # cert-SAN requirements when overriding gateway_url.
+      - GATEWAY_TLS_CERT_PEM=${GATEWAY_TLS_CERT_PEM:-}
+      - GATEWAY_TLS_KEY_PEM=${GATEWAY_TLS_KEY_PEM:-}
+      # Egress (outbound) CA trust. Paste your corp/MITM CA PEM here when the
+      # gateway's egress to app.armortext.co traverses a TLS-intercepting
+      # proxy or VPN. Without it, Node's fetch() in the AT CLI rejects the
+      # intercepted upstream cert with SELF_SIGNED_CERT_IN_CHAIN -> gateway
+      # returns 502 to splunk -> audit_action=error in the send pipeline.
+      # See TROUBLESHOOTING.md "Corporate TLS interception (MITM)".
+      # The e2e suite can auto-extract this when E2E_AUTO_TRUST_EGRESS_CA=1
+      # is set in .env.test (see `_e2e-extract-egress-ca` in the Makefile).
+      - GATEWAY_EGRESS_CA_PEM=${GATEWAY_EGRESS_CA_PEM:-}
+    ports:
+      - "${E2E_GATEWAY_PORT:-3443}:3443"
+    volumes:
+      - e2e-gateway-data:/home/armortext/.armortext
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://127.0.0.1:3080/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+    restart: unless-stopped
+
+volumes:
+  e2e-splunk-etc:
+  e2e-splunk-var:
+  e2e-gateway-data:

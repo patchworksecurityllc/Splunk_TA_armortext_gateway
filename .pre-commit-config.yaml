@@ -1,0 +1,46 @@
+# Local pre-commit hooks. Install with:
+#   pip install pre-commit
+#   pre-commit install
+#
+# CI does NOT depend on this file — it runs `make lint` directly in the
+# `lint` job, so contributors without pre-commit installed are not blocked.
+# These hooks are an iteration-speed convenience: catch trivial nits before
+# you push instead of failing a CI run minutes later.
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^package/lib/  # vendored deps; we don't own these
+      - id: end-of-file-fixer
+        exclude: ^package/lib/
+      - id: check-yaml
+        exclude: ^package/lib/
+      - id: check-json
+        exclude: ^package/lib/
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      - id: detect-private-key
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.7.4
+    hooks:
+      - id: ruff
+        # --fix would auto-modify files; require explicit `make format` for
+        # that. Pre-commit should fail loudly on style violations, not
+        # silently rewrite work-in-progress code.
+        args: []
+      - id: ruff-format
+        args: ["--check"]
+
+  - repo: local
+    hooks:
+      - id: no-pyc-in-package
+        name: no compiled Python in package/
+        entry: bash -c 'if find package -type d -name __pycache__ -o -name "*.pyc" -o -name "*.pyo" | grep -q .; then echo "Remove __pycache__/*.pyc/*.pyo from package/ before committing (run: make build, or: find package -type d -name __pycache__ -prune -exec rm -rf {} +)"; exit 1; fi'
+        language: system
+        pass_filenames: false

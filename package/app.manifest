@@ -1,0 +1,60 @@
+{
+    "schemaVersion": "2.0.0",
+    "info": {
+        "title": "ArmorText Gateway for Splunk",
+        "id": {
+            "group": null,
+            "name": "Splunk_TA_armortext_gateway",
+            "version": "0.5.0"
+        },
+        "author": [
+            {
+                "name": "ArmorText Gateway for Splunk Contributors",
+                "email": null,
+                "company": null
+            }
+        ],
+        "releaseDate": null,
+        "description": "Send Splunk alerts, PDF dashboard reports, and search results to ArmorText conversations with E2E encryption via the ArmorText gateway.",
+        "classification": {
+            "intendedAudience": "Security Operations",
+            "categories": ["Alerting"],
+            "developmentStatus": "Alpha"
+        },
+        "commonInformationModels": null,
+        "license": {
+            "name": "Apache License 2.0",
+            "text": null,
+            "uri": "https://www.apache.org/licenses/LICENSE-2.0"
+        },
+        "privacyPolicy": {
+            "name": null,
+            "text": null,
+            "uri": null
+        },
+        "releaseNotes": {
+            "name": null,
+            "text": null,
+            "uri": null
+        }
+    },
+    "dependencies": {
+        "splunk": {
+            "version": "9.2"
+        }
+    },
+    "tasks": null,
+    "inputGroups": null,
+    "incompatibleApps": null,
+    "platformRequirements": {
+        "splunk": {
+            "Enterprise": "*"
+        }
+    },
+    "supportedDeployments": [
+        "*"
+    ],
+    "targetWorkloads": [
+        "_search_heads"
+    ]
+}

@@ -1,0 +1,370 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install ruff
+        run: pip install ruff
+      - name: Check formatting
+        run: ruff format --check .
+      - name: Lint
+        run: ruff check .
+
+  lint-js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - name: Install ESLint
+        run: npm ci
+        working-directory: docker/gateway
+      - name: Lint JavaScript
+        run: npx eslint gateway-api.js
+        working-directory: docker/gateway
+
+  test-python:
+    runs-on: ubuntu-latest
+    needs: lint-python
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: pip install responses pytest pytest-cov
+      - name: Run unit tests
+        run: pytest tests/ -m "not integration" -v --cov=package/bin --cov-report=xml --cov-fail-under=80
+      - name: Upload coverage
+        if: matrix.python-version == '3.11'
+        uses: actions/upload-artifact@84480863f228bb9747b473957fcc9e309aa96097  # v4.4.2
+        with:
+          name: coverage-report
+          path: coverage.xml
+
+  test-js:
+    runs-on: ubuntu-latest
+    needs: lint-js
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - name: Run JavaScript tests
+        run: npm ci && npm test
+        working-directory: docker/gateway
+
+  build:
+    runs-on: ubuntu-latest
+    needs: [test-python, test-js]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install UCC framework
+        run: pip install splunk-add-on-ucc-framework
+      - name: Build add-on
+        run: |
+          ucc-gen build --source package --config globalConfig.json -o output --overwrite \
+            --ta-version "$(git rev-parse --short HEAD)"
+      - name: Patch alert-form checkbox HTML (UCC framework bug workaround)
+        run: |
+          # UCC's alert HTML template emits <input type="checkbox"> without a
+          # value attribute. Splunk Web's saved-search "Save As → Alert" modal
+          # silently drops checkbox params lacking value=, so the Save button
+          # appears non-responsive in the UI. Splunk's own alert HTML
+          # (splunk_instrumentation/outputtelemetry.html) always emits
+          # value="1". This script is the build-time workaround invoked by
+          # `make build`; CI bypasses make so we invoke it directly.
+          python scripts/patch_alert_form_html.py \
+            output/Splunk_TA_armortext_gateway/default/data/ui/alerts
+      - name: Verify alert-form checkboxes carry a value attribute
+        run: |
+          # Regression guard: every <input type="checkbox"> in every alert
+          # form HTML MUST have a value="..." attribute. Without it Splunk
+          # Web's saved-search alert modal silently drops the param on save
+          # (no error, Save button does nothing visible). This guard fails
+          # the build if patch_alert_form_html.py ever regresses.
+          python3 - <<'PY'
+          import pathlib, re, sys
+          alerts = pathlib.Path("output/Splunk_TA_armortext_gateway/default/data/ui/alerts")
+          input_tag = re.compile(r"<input\b([^>]*?)\s*/?>", re.IGNORECASE)
+          fail = False
+          for html_path in sorted(alerts.glob("*.html")):
+              text = html_path.read_text()
+              for match in input_tag.finditer(text):
+                  attrs = match.group(1)
+                  is_checkbox = re.search(r'\btype\s*=\s*["\']checkbox["\']', attrs, re.IGNORECASE)
+                  if not is_checkbox:
+                      continue
+                  has_value = re.search(r'\bvalue\s*=', attrs, re.IGNORECASE)
+                  if not has_value:
+                      line_no = text[: match.start()].count("\n") + 1
+                      print(f"FAIL: {html_path}:{line_no}: checkbox missing value= -- {match.group(0)}")
+                      fail = True
+          if fail:
+              print("\nRun `python scripts/patch_alert_form_html.py output/Splunk_TA_armortext_gateway/default/data/ui/alerts`")
+              print("or just `make build` (which runs the patch automatically).")
+              sys.exit(1)
+          print("OK: all alert-form checkboxes carry a value attribute")
+          PY
+      - name: Verify build output
+        run: |
+          test -d output/Splunk_TA_armortext_gateway
+          test -f output/Splunk_TA_armortext_gateway/default/app.conf
+          test -f output/Splunk_TA_armortext_gateway/bin/armortext_client.py
+          test -f output/Splunk_TA_armortext_gateway/bin/armortext_logging.py
+          test -f output/Splunk_TA_armortext_gateway/bin/armortext_send_helper.py
+          test -f output/Splunk_TA_armortext_gateway/bin/armortext_send_lib.py
+          # The alert wrapper at bin/armortext_send.py is UCC-generated, not
+          # source-tracked. If our shared module ever steals that filename
+          # again, splunkd's alert dispatcher will run a script with no
+          # __main__ and the alert silently no-ops. Assert the wrapper has
+          # a __main__ block so the regression can't recur invisibly.
+          test -f output/Splunk_TA_armortext_gateway/bin/armortext_send.py
+          grep -q '^if __name__ == "__main__":' output/Splunk_TA_armortext_gateway/bin/armortext_send.py
+          grep -q 'ModularAlertBase' output/Splunk_TA_armortext_gateway/bin/armortext_send.py
+          test -f output/Splunk_TA_armortext_gateway/bin/account_rh.py
+          test -f output/Splunk_TA_armortext_gateway/bin/conversation_acl_rh.py
+          test -f output/Splunk_TA_armortext_gateway/bin/conversation_sync_rh.py
+          test -f output/Splunk_TA_armortext_gateway/bin/send_test_rh.py
+          test -f output/Splunk_TA_armortext_gateway/default/data/ui/nav/default.xml
+          grep -q 'name="configuration"' output/Splunk_TA_armortext_gateway/default/data/ui/nav/default.xml
+      - name: Verify no compiled Python in build output
+        run: |
+          # AppInspect check_for_compiled_python is a hard FAILURE for Splunkbase
+          # Cloud. pytest writes __pycache__ into package/bin/ whenever tests run
+          # (sys.path.insert(0, "package/bin") in tests/conftest.py). The Makefile
+          # `build` target strips these before AND after ucc-gen build, but a
+          # contributor could run `ucc-gen build` directly and miss the sweep.
+          if find output/Splunk_TA_armortext_gateway \( -name '__pycache__' -type d \
+                                                        -o -name '*.pyc' \
+                                                        -o -name '*.pyo' \) -print | grep -q .; then
+            echo "FAIL: compiled Python artifacts found in build output. Run \`make build\` (it strips them)."
+            find output/Splunk_TA_armortext_gateway \( -name '__pycache__' -type d \
+                                                       -o -name '*.pyc' \
+                                                       -o -name '*.pyo' \)
+            exit 1
+          fi
+      - name: Verify python.required emitted by UCC (AppInspect FUTURE_FAILURE guard)
+        run: |
+          # AppInspect's check_alert_actions_conf_python_required and
+          # check_admin_external_restmap_conf_python_required are FUTURE_FAILURE
+          # for Splunk 10.2+. UCC emits python.required only when
+          # globalConfig.json meta.supportedPythonVersion is set (see
+          # generators/conf_files/create_restmap_conf.py L41). Catch the case
+          # where someone removes that field by checking the rendered output.
+          grep -q '^python\.required' output/Splunk_TA_armortext_gateway/default/alert_actions.conf \
+            || { echo "FAIL: alert_actions.conf missing python.required (set globalConfig.json meta.supportedPythonVersion)"; exit 1; }
+          # restmap.conf has 6 admin_external stanzas; each must declare python.required.
+          rm_stanzas=$(grep -cE '^\[admin_external:' output/Splunk_TA_armortext_gateway/default/restmap.conf)
+          rm_required=$(grep -cE '^python\.required' output/Splunk_TA_armortext_gateway/default/restmap.conf)
+          if [ "$rm_stanzas" != "$rm_required" ]; then
+            echo "FAIL: restmap.conf has $rm_stanzas admin_external stanzas but only $rm_required python.required lines"
+            exit 1
+          fi
+      - name: Verify Splunk-best-practices logging wiring
+        run: |
+          # Dedicated app log file gets a meaningful sourcetype (otherwise Splunk's
+          # default [monitor://$SPLUNK_HOME/var/log/splunk] lumps everything under
+          # sourcetype=splunkd). See upstream-docs/.../loggingsplunkextensions.md.
+          grep -qE "^\[monitor://\\\$SPLUNK_HOME/var/log/splunk/splunk_ta_armortext_gateway" \
+            output/Splunk_TA_armortext_gateway/default/inputs.conf \
+            || { echo "FAIL: inputs.conf missing monitor stanza for our log file"; exit 1; }
+          grep -qE "^\[splunk_ta_armortext_gateway:log\]" \
+            output/Splunk_TA_armortext_gateway/default/props.conf \
+            || { echo "FAIL: props.conf missing sourcetype stanza"; exit 1; }
+          # All REST handler modules should route their logger through the
+          # centralized solnlib.log factory, not raw `logging.getLogger(__name__)`.
+          for rh in account_rh.py conversation_acl_rh.py conversation_sync_rh.py; do
+            if grep -E "^logger = logging\.getLogger\(__name__\)" \
+                package/bin/$rh >/dev/null; then
+              echo "FAIL: $rh uses raw logging.getLogger; use armortext_logging.logger"
+              exit 1
+            fi
+          done
+          # Boolean coercion should use solnlib.utils.is_true (the canonical UCC
+          # helper) and not a homegrown _truthy. Local _truthy definitions cause
+          # drift between handlers, e.g. account_rh accepting "yes" while
+          # send_test_rh accepting only "true".
+          if grep -rE "^def _truthy\b" package/bin/ >/dev/null; then
+            echo "FAIL: bin/ defines a local _truthy(); use solnlib.utils.is_true"
+            exit 1
+          fi
+          # Same goal as the _truthy ban: catch ad-hoc tuple coercion of bool-ish
+          # strings. Anything like `... in ("1", "true", ...)` or
+          # `... in ("1", "True")` drifts from solnlib.utils.is_true (which also
+          # accepts "yes", "y", "t" case-insensitively). Allow the audit-event
+          # literal `action="`+`..."` and similar non-boolean string sets by
+          # specifically matching only the bool-ish patterns.
+          if grep -rEn 'in \(\s*"(1|true|True|TRUE|yes|YES|y|t)"\s*,' package/bin/ >/dev/null; then
+            echo "FAIL: bin/ uses ad-hoc tuple boolean coercion; use solnlib.utils.is_true"
+            grep -rEn 'in \(\s*"(1|true|True|TRUE|yes|YES|y|t)"\s*,' package/bin/
+            exit 1
+          fi
+          # Each handler's __init__ must call apply_log_level(session_key) so an
+          # admin can flip log level via the Logging tab without redeploying.
+          for rh in account_rh.py conversation_acl_rh.py conversation_sync_rh.py \
+                    send_test_rh.py gateway_ops_rh.py; do
+            if ! grep -q "apply_log_level(self.getSessionKey())" package/bin/$rh; then
+              echo "FAIL: $rh missing apply_log_level wiring in __init__"
+              exit 1
+            fi
+          done
+      - name: Verify every callerArgs.get(name) is registered with splunkd
+        run: |
+          # Splunk's admin framework (splunk.admin.MConfigHandler) rejects any
+          # query/form arg not registered in `supportedArgs` with:
+          #   {"messages":[{"type":"ERROR","text":"Argument '<name>' is not supported by this handler."}]}
+          # BEFORE handleList/handleCreate ever runs. There are TWO ways a
+          # handler can register an arg as supported:
+          #
+          # 1. **`RestField("X", ...)` at module scope** — splunktaucclib's
+          #    `AdminExternalHandler.setup()` auto-registers RestFields with
+          #    `supportedArgs` ONLY for `ACTION_CREATE` / `ACTION_EDIT`. The
+          #    `splunk_ta_o365`'s splunktaucclib source confirms this:
+          #    https://github.com/splunk/addonfactory-ucc-base-lib (admin_external.py)
+          #
+          # 2. **`supportedArgs.addOptArg("X")` / `addReqArg("X")` inside a
+          #    `setup()` override** — required for `ACTION_LIST` (GET) handlers
+          #    that take query args, because the stock setup() only adds the
+          #    internal `--cred--` flag for LIST and returns early.
+          #
+          # `globalConfig.json` `requestParameters` is documentation only — the
+          # runtime validator goes off `supportedArgs`, NOT `requestParameters`.
+          python3 - <<'PY'
+          import pathlib, re, sys
+          rh_dir = pathlib.Path("package/bin")
+          fail = False
+          for path in sorted(rh_dir.glob("*_rh.py")):
+              text = path.read_text()
+              caller_args = set(re.findall(
+                  r'callerArgs\.get\(\s*["\']([a-zA-Z_][a-zA-Z0-9_]*)["\']',
+                  text,
+              ))
+              rest_fields = set(re.findall(
+                  r'RestField\(\s*["\']([a-zA-Z_][a-zA-Z0-9_]*)["\']',
+                  text,
+              ))
+              registered_in_setup = set(re.findall(
+                  r'supportedArgs\.(?:addReqArg|addOptArg)\(\s*["\']([a-zA-Z_][a-zA-Z0-9_]*)["\']',
+                  text,
+              ))
+              missing = caller_args - rest_fields - registered_in_setup
+              if missing:
+                  print(
+                      f"FAIL: {path.name} reads callerArgs[{sorted(missing)}] "
+                      f"but does not register them. For CREATE/EDIT handlers, "
+                      f"declare `RestField(\"X\", ...)` at module scope. For "
+                      f"LIST (GET) handlers, override setup() and call "
+                      f"`self.supportedArgs.addReqArg(\"X\")` or addOptArg."
+                  )
+                  fail = True
+          if fail:
+              sys.exit(1)
+          print("OK: every callerArgs.get(name) has matching supportedArgs registration")
+          PY
+      - name: Verify endpoint name casing matches restmap.conf
+        run: |
+          # Splunk admin path matching is case-sensitive. The auto-generated
+          # restmap.conf is the source of truth for the exact casing of every
+          # admin endpoint (e.g. `Splunk_TA_armortext_gateway_account` with
+          # capital S). Any caller -- JS, macros.conf, savedsearches.conf,
+          # globalConfig.json alert-action `singleSelectSplunkSearch.search`
+          # -- that addresses the endpoint with the wrong casing will silently
+          # 404 or return empty rows. This check extracts the canonical
+          # spelling from restmap.conf and rejects any caller that uses a
+          # different case.
+          python3 - <<'PY'
+          import pathlib, re, sys
+          restmap = pathlib.Path("output/Splunk_TA_armortext_gateway/default/restmap.conf").read_text()
+          canonical = set(re.findall(r"^\[admin(?:_external)?:([^\]]+)\]", restmap, flags=re.MULTILINE))
+          ci_index = {name.lower(): name for name in canonical}
+
+          callers = [
+              ("globalConfig.json", pathlib.Path("globalConfig.json").read_text()),
+              ("macros.conf", pathlib.Path("package/default/macros.conf").read_text()),
+              ("savedsearches.conf", pathlib.Path("package/default/savedsearches.conf").read_text()),
+          ]
+          for js in pathlib.Path("package/appserver/static/js/build/custom").glob("*.js"):
+              callers.append((str(js), js.read_text()))
+
+          fail = False
+          token_re = re.compile(r"[A-Za-z][A-Za-z0-9_]+")
+          for fname, text in callers:
+              for tok in set(token_re.findall(text)):
+                  canonical_form = ci_index.get(tok.lower())
+                  if canonical_form is None:
+                      continue
+                  if tok != canonical_form:
+                      print(
+                          f"FAIL: {fname} references endpoint '{tok}' but restmap.conf "
+                          f"declares it as '{canonical_form}'. Splunk admin paths are "
+                          f"case-sensitive -- fix the caller."
+                      )
+                      fail = True
+          if fail:
+              sys.exit(1)
+          print("OK: all endpoint references use the canonical casing from restmap.conf")
+          PY
+      - name: Verify JS REST URLs match restmap.conf admin endpoint names
+        run: |
+          restmap=output/Splunk_TA_armortext_gateway/default/restmap.conf
+          for name in Splunk_TA_armortext_gateway_account \
+                      Splunk_TA_armortext_gateway_conversation_acl \
+                      armortext_send_test \
+                      armortext_gateway_ops \
+                      armortext_conversation_sync; do
+            grep -qE "^\[admin(_external)?:${name}\]" "$restmap" \
+              || { echo "FAIL: restmap.conf missing admin stanza: $name"; exit 1; }
+          done
+          for bad in "configs/conf-account" \
+                     "configs/conf-conversation_acl" \
+                     "action=sync_from_gateway"; do
+            if grep -rE "$bad" package/appserver/static/js/build/custom/ >/dev/null; then
+              echo "FAIL: JS uses non-existent / UCC-blocked endpoint pattern: $bad"
+              exit 1
+            fi
+          done
+          # Bare /splunkd/__raw/ (no /<locale>/ prefix) returns 303 on GET and
+          # silently 303->GET->405 on POST. Splunk's own createRESTURL always
+          # emits /<locale>/splunkd/__raw/...; require the same pattern.
+          if grep -rE "['\"]/splunkd/__raw" package/appserver/static/js/build/custom/ >/dev/null; then
+            echo "FAIL: JS uses bare /splunkd/__raw URL; must be locale-prefixed (use splunkdPath())"
+            exit 1
+          fi
+          # CSRF cookie is port-suffixed: splunkweb_csrf_token_<port>.
+          # See @splunk/splunk-utils config.js. Bare splunkweb_csrf_token without
+          # the port template causes 401 "CSRF validation failed".
+          if grep -rE "splunkweb_csrf_token=" package/appserver/static/js/build/custom/ >/dev/null; then
+            echo "FAIL: JS reads bare splunkweb_csrf_token=; must be port-suffixed (use csrfToken())"
+            exit 1
+          fi
+      - name: Upload build artifact
+        uses: actions/upload-artifact@84480863f228bb9747b473957fcc9e309aa96097  # v4.4.2
+        with:
+          name: splunk-addon-build
+          path: output/Splunk_TA_armortext_gateway/
+
+  security:
+    runs-on: ubuntu-latest
+    needs: lint-python
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pip-audit
+        run: pip install pip-audit
+      - name: Audit Python dependencies
+        run: pip-audit -r package/lib/requirements.txt

@@ -1,0 +1,31 @@
+name: Container Security Scan
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docker/**"
+  pull_request:
+    paths:
+      - "docker/**"
+  schedule:
+    - cron: "0 6 * * 1"
+
+jobs:
+  scan-gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+
+      - name: Build gateway image
+        run: |
+          docker build -t armortext-gateway:scan docker/gateway/
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@57a97c7843d7da7a7b4f8ce2a0c4e3b7f0c2e1d  # v0.35.0
+        with:
+          image-ref: armortext-gateway:scan
+          format: table
+          exit-code: 1
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
