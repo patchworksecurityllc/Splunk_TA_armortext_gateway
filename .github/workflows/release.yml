@@ -81,7 +81,7 @@ jobs:
 
       - name: Upload AppInspect report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: appinspect-${{ github.ref_name }}
           path: /tmp/appinspect.json
