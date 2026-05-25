@@ -1,4 +1,4 @@
-FROM node:20-bookworm-slim
+FROM node:26-bookworm-slim
 
 ARG ARMORTEXT_VERSION=0.35.15
 ARG ARMORTEXT_URL=https://downloads.armortext.co/desktop/release/${ARMORTEXT_VERSION}/linux64/ArmorText.AppImage
